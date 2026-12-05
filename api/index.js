@@ -1,7 +1,11 @@
 // Máy chủ "Thế Giới Truyện Hay" - Vercel Serverless Function + Upstash Redis (REST)
 const crypto = require('crypto');
-const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const TOK_ = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+// Nhận biến môi trường với bất kỳ tiền tố nào (KV_, STORAGE_, UPSTASH_REDIS_...)
+const envKeys = Object.keys(process.env);
+const kUrl = envKeys.find(k => /(_REST_API_URL|_REST_URL)$/.test(k) && process.env[k].startsWith('http'));
+const kTok = envKeys.find(k => /(_REST_API_TOKEN|_REST_TOKEN)$/.test(k) && !/READ_ONLY/.test(k));
+const URL_ = kUrl && process.env[kUrl];
+const TOK_ = kTok && process.env[kTok];
 const HD = { Authorization: 'Bearer ' + TOK_, 'Content-Type': 'application/json' };
 async function R(c) { const r = await fetch(URL_, { method: 'POST', headers: HD, body: JSON.stringify(c) }); const j = await r.json(); if (j.error) throw new Error(j.error); return j.result; }
 async function P(cs) { if (!cs.length) return []; const r = await fetch(URL_ + '/pipeline', { method: 'POST', headers: HD, body: JSON.stringify(cs) }); const j = await r.json(); return j.map(x => { if (x.error) throw new Error(x.error); return x.result; }); }
@@ -130,6 +134,7 @@ const A = {
 
 module.exports = async (req, res) => {
   try {
+    if (req.method === 'GET' && !(req.query && req.query.img)) return res.status(200).json({ api: 'ok', database: !!(URL_ && TOK_) });
     if (!URL_ || !TOK_) throw new E('Máy chủ chưa kết nối cơ sở dữ liệu (thiếu biến môi trường Upstash/KV).', 500);
     if (req.method === 'GET') {
       const [t, i] = String((req.query && req.query.img) || '').split('.'); let d = '';
